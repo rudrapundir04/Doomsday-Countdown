@@ -2,6 +2,7 @@ package com.doomsday.widget
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -13,14 +14,29 @@ class LiveTimerActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val preferences = WidgetSettings.preferences(this)
-        if (preferences.getBoolean(WidgetSettings.LIVE_TIMER_ENABLED, false)) {
-            preferences.edit().putBoolean(WidgetSettings.LIVE_TIMER_ENABLED, false).apply()
-            stopService(Intent(this, CountdownUpdateService::class.java))
-            updateWidgets()
-            finish()
-            return
-        }
+        val isEnabled = preferences.getBoolean(WidgetSettings.LIVE_TIMER_ENABLED, false)
+        AlertDialog.Builder(this)
+            .setTitle("Live timer")
+            .setMessage(
+                if (isEnabled) {
+                    "The live timer is running. Would you like to turn it off?"
+                } else {
+                    "Turn on per-second countdown updates? This keeps a notification visible and may use more battery."
+                }
+            )
+            .setPositiveButton(if (isEnabled) "Turn off" else "Turn on") { _, _ ->
+                if (isEnabled) {
+                    stopLiveTimer()
+                } else {
+                    requestNotificationPermissionOrStart()
+                }
+            }
+            .setNegativeButton("Cancel") { _, _ -> finish() }
+            .setOnCancelListener { finish() }
+            .show()
+    }
 
+    private fun requestNotificationPermissionOrStart() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -28,6 +44,15 @@ class LiveTimerActivity : Activity() {
         } else {
             startLiveTimer()
         }
+    }
+
+    private fun stopLiveTimer() {
+        WidgetSettings.preferences(this).edit()
+            .putBoolean(WidgetSettings.LIVE_TIMER_ENABLED, false)
+            .apply()
+        stopService(Intent(this, CountdownUpdateService::class.java))
+        updateWidgets()
+        finish()
     }
 
     @Deprecated("Deprecated in Android, retained for compatibility with the minimum SDK.")

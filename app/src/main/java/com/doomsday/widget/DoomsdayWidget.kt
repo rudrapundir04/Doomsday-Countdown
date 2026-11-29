@@ -62,16 +62,6 @@ class DoomsdayWidget : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_doomsday)
             views.setImageViewResource(R.id.widget_wallpaper, R.drawable.doomsday_wallpaper)
             setCountdownText(views)
-            views.setTextViewText(
-                R.id.tv_live_timer,
-                if (WidgetSettings.preferences(context)
-                        .getBoolean(WidgetSettings.LIVE_TIMER_ENABLED, false)
-                ) {
-                    "LIVE TIMER ON"
-                } else {
-                    "START LIVE TIMER"
-                }
-            )
 
             val refreshIntent = Intent(context, DoomsdayWidget::class.java).apply {
                 action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
@@ -84,26 +74,10 @@ class DoomsdayWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, refreshPendingIntent)
-
-            val wallpaperIntent = Intent(context, WallpaperPickerActivity::class.java).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-            }
-            val wallpaperPendingIntent = PendingIntent.getActivity(
-                context,
-                appWidgetId,
-                wallpaperIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.tv_change_wallpaper, wallpaperPendingIntent)
-
-            val liveTimerIntent = Intent(context, LiveTimerActivity::class.java)
-            val liveTimerPendingIntent = PendingIntent.getActivity(
-                context,
-                appWidgetId + LIVE_TIMER_REQUEST_CODE_OFFSET,
-                liveTimerIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.tv_live_timer, liveTimerPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_wallpaper, wallpaperPendingIntent(context, appWidgetId))
+            val liveTimerPendingIntent = liveTimerPendingIntent(context, appWidgetId)
+            views.setOnClickPendingIntent(R.id.countdown_units, liveTimerPendingIntent)
+            views.setOnClickPendingIntent(R.id.tv_title, liveTimerPendingIntent)
 
             setWallpaper(context, views, appWidgetId)
             appWidgetManager.updateAppWidget(appWidgetId, views)
@@ -114,16 +88,6 @@ class DoomsdayWidget : AppWidgetProvider() {
             appWidgetIds.forEach { appWidgetId ->
                 val views = RemoteViews(context.packageName, R.layout.widget_doomsday)
                 setCountdownText(views)
-                views.setTextViewText(
-                    R.id.tv_live_timer,
-                    if (WidgetSettings.preferences(context)
-                            .getBoolean(WidgetSettings.LIVE_TIMER_ENABLED, false)
-                    ) {
-                        "LIVE TIMER ON"
-                    } else {
-                        "START LIVE TIMER"
-                    }
-                )
                 appWidgetManager.partiallyUpdateAppWidget(appWidgetId, views)
             }
         }
@@ -165,6 +129,28 @@ class DoomsdayWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.tv_hours, String.format(Locale.US, "%02d", hours))
             views.setTextViewText(R.id.tv_minutes, String.format(Locale.US, "%02d", minutes))
             views.setTextViewText(R.id.tv_seconds, String.format(Locale.US, "%02d", seconds))
+        }
+
+        private fun wallpaperPendingIntent(context: Context, appWidgetId: Int): PendingIntent {
+            val intent = Intent(context, WallpaperPickerActivity::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            }
+            return PendingIntent.getActivity(
+                context,
+                appWidgetId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        private fun liveTimerPendingIntent(context: Context, appWidgetId: Int): PendingIntent {
+            val intent = Intent(context, LiveTimerActivity::class.java)
+            return PendingIntent.getActivity(
+                context,
+                appWidgetId + LIVE_TIMER_REQUEST_CODE_OFFSET,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
         }
 
         private fun setWallpaper(context: Context, views: RemoteViews, appWidgetId: Int) {
