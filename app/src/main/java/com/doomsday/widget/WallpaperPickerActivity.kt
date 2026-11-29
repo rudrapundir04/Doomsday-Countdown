@@ -41,9 +41,9 @@ class WallpaperPickerActivity : Activity() {
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
-                getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
+                WidgetSettings.preferences(this)
                     .edit()
-                    .putString("$WALLPAPER_URI_PREFIX$appWidgetId", uri.toString())
+                    .putString("${WidgetSettings.WALLPAPER_URI_PREFIX}$appWidgetId", uri.toString())
                     .apply()
                 DoomsdayWidget.updateWidget(this, appWidgetId)
             } catch (exception: SecurityException) {
@@ -57,8 +57,6 @@ class WallpaperPickerActivity : Activity() {
 
     companion object {
         private const val REQUEST_PICK_WALLPAPER = 1
-        private const val PREFERENCES_NAME = "doomsday_widget_preferences"
-        private const val WALLPAPER_URI_PREFIX = "wallpaper_uri_"
         private const val TAG = "WallpaperPicker"
     }
 }

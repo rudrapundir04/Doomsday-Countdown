@@ -3,6 +3,7 @@ package com.doomsday.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -26,6 +27,19 @@ class DoomsdayWidget : AppWidgetProvider() {
         }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        if (AppWidgetManager.getInstance(context)
+                .getAppWidgetIds(ComponentName(context, DoomsdayWidget::class.java))
+                .isEmpty()
+        ) {
+            context.stopService(Intent(context, CountdownUpdateService::class.java))
+            WidgetSettings.preferences(context).edit()
+                .putBoolean(WidgetSettings.LIVE_TIMER_ENABLED, false)
+                .apply()
+        }
+    }
+
     companion object {
         private const val MILLIS_PER_SECOND = 1_000L
         private const val SECONDS_PER_MINUTE = 60L
@@ -33,8 +47,6 @@ class DoomsdayWidget : AppWidgetProvider() {
         private const val HOURS_PER_DAY = 24L
         private const val DAYS_PER_MONTH = 30L
         private const val MAX_WALLPAPER_DIMENSION = 400
-        private const val PREFERENCES_NAME = "doomsday_widget_preferences"
-        private const val WALLPAPER_URI_PREFIX = "wallpaper_uri_"
 
         private val TARGET_TIME_MILLIS: Long = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             clear()
@@ -51,36 +63,17 @@ class DoomsdayWidget : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_doomsday)
-            val remainingMillis = TARGET_TIME_MILLIS - System.currentTimeMillis()
-
-            if (remainingMillis <= 0L) {
-                views.setTextViewText(R.id.tv_title, "DOOMSDAY IS HERE")
-                views.setTextViewText(R.id.tv_countdown, "00 : 00 : 00 : 00 : 00")
-            } else {
-                val totalSeconds = remainingMillis / MILLIS_PER_SECOND
-                val totalMinutes = totalSeconds / SECONDS_PER_MINUTE
-                val totalHours = totalMinutes / MINUTES_PER_HOUR
-                val totalDays = totalHours / HOURS_PER_DAY
-                val months = totalDays / DAYS_PER_MONTH
-                val days = totalDays % DAYS_PER_MONTH
-                val hours = totalHours % HOURS_PER_DAY
-                val minutes = totalMinutes % MINUTES_PER_HOUR
-                val seconds = totalSeconds % SECONDS_PER_MINUTE
-
-                views.setTextViewText(R.id.tv_title, "DOOMSDAY IS COMING")
-                views.setTextViewText(
-                    R.id.tv_countdown,
-                    String.format(
-                        Locale.US,
-                        "%02d : %02d : %02d : %02d : %02d",
-                        months,
-                        days,
-                        hours,
-                        minutes,
-                        seconds
-                    )
-                )
-            }
+            setCountdownText(views)
+            views.setTextViewText(
+                R.id.tv_live_timer,
+                if (WidgetSettings.preferences(context)
+                        .getBoolean(WidgetSettings.LIVE_TIMER_ENABLED, false)
+                ) {
+                    "LIVE TIMER ON"
+                } else {
+                    "START LIVE TIMER"
+                }
+            )
 
             val refreshIntent = Intent(context, DoomsdayWidget::class.java).apply {
                 action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
@@ -105,15 +98,82 @@ class DoomsdayWidget : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.tv_change_wallpaper, wallpaperPendingIntent)
 
+            val liveTimerIntent = Intent(context, LiveTimerActivity::class.java)
+            val liveTimerPendingIntent = PendingIntent.getActivity(
+                context,
+                appWidgetId + LIVE_TIMER_REQUEST_CODE_OFFSET,
+                liveTimerIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.tv_live_timer, liveTimerPendingIntent)
+
             loadWallpaper(context, appWidgetId)?.let { bitmap ->
                 views.setImageViewBitmap(R.id.widget_wallpaper, bitmap)
             }
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
+        fun updateCountdown(context: Context, appWidgetIds: IntArray) {
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            appWidgetIds.forEach { appWidgetId ->
+                val views = RemoteViews(context.packageName, R.layout.widget_doomsday)
+                setCountdownText(views)
+                views.setTextViewText(
+                    R.id.tv_live_timer,
+                    if (WidgetSettings.preferences(context)
+                            .getBoolean(WidgetSettings.LIVE_TIMER_ENABLED, false)
+                    ) {
+                        "LIVE TIMER ON"
+                    } else {
+                        "START LIVE TIMER"
+                    }
+                )
+                appWidgetManager.partiallyUpdateAppWidget(appWidgetId, views)
+            }
+        }
+
+        fun isTargetReached(): Boolean = TARGET_TIME_MILLIS <= System.currentTimeMillis()
+
+        private fun setCountdownText(views: RemoteViews) {
+            val remainingMillis = TARGET_TIME_MILLIS - System.currentTimeMillis()
+
+            if (remainingMillis <= 0L) {
+                views.setTextViewText(R.id.tv_title, "DOOMSDAY IS HERE")
+                setUnitValues(views, 0, 0, 0, 0, 0)
+            } else {
+                val totalSeconds = remainingMillis / MILLIS_PER_SECOND
+                val totalMinutes = totalSeconds / SECONDS_PER_MINUTE
+                val totalHours = totalMinutes / MINUTES_PER_HOUR
+                val totalDays = totalHours / HOURS_PER_DAY
+                val months = totalDays / DAYS_PER_MONTH
+                val days = totalDays % DAYS_PER_MONTH
+                val hours = totalHours % HOURS_PER_DAY
+                val minutes = totalMinutes % MINUTES_PER_HOUR
+                val seconds = totalSeconds % SECONDS_PER_MINUTE
+
+                views.setTextViewText(R.id.tv_title, "DOOMSDAY IS COMING")
+                setUnitValues(views, months, days, hours, minutes, seconds)
+            }
+        }
+
+        private fun setUnitValues(
+            views: RemoteViews,
+            months: Long,
+            days: Long,
+            hours: Long,
+            minutes: Long,
+            seconds: Long
+        ) {
+            views.setTextViewText(R.id.tv_months, String.format(Locale.US, "%02d", months))
+            views.setTextViewText(R.id.tv_days, String.format(Locale.US, "%02d", days))
+            views.setTextViewText(R.id.tv_hours, String.format(Locale.US, "%02d", hours))
+            views.setTextViewText(R.id.tv_minutes, String.format(Locale.US, "%02d", minutes))
+            views.setTextViewText(R.id.tv_seconds, String.format(Locale.US, "%02d", seconds))
+        }
+
         private fun loadWallpaper(context: Context, appWidgetId: Int): Bitmap? {
-            val uriValue = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-                .getString("$WALLPAPER_URI_PREFIX$appWidgetId", null) ?: return null
+            val uriValue = WidgetSettings.preferences(context)
+                .getString("${WidgetSettings.WALLPAPER_URI_PREFIX}$appWidgetId", null) ?: return null
             val uri = Uri.parse(uriValue)
 
             return try {
@@ -154,5 +214,6 @@ class DoomsdayWidget : AppWidgetProvider() {
         }
 
         private const val TAG = "DoomsdayWidget"
+        private const val LIVE_TIMER_REQUEST_CODE_OFFSET = 10_000
     }
 }
