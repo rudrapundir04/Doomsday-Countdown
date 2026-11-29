@@ -6,12 +6,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
 import android.widget.RemoteViews
-import java.io.IOException
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -46,7 +44,6 @@ class DoomsdayWidget : AppWidgetProvider() {
         private const val MINUTES_PER_HOUR = 60L
         private const val HOURS_PER_DAY = 24L
         private const val DAYS_PER_MONTH = 30L
-        private const val MAX_WALLPAPER_DIMENSION = 400
 
         private val TARGET_TIME_MILLIS: Long = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             clear()
@@ -107,9 +104,7 @@ class DoomsdayWidget : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.tv_live_timer, liveTimerPendingIntent)
 
-            loadWallpaper(context, appWidgetId)?.let { bitmap ->
-                views.setImageViewBitmap(R.id.widget_wallpaper, bitmap)
-            }
+            setWallpaper(context, views, appWidgetId)
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
@@ -171,45 +166,30 @@ class DoomsdayWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.tv_seconds, String.format(Locale.US, "%02d", seconds))
         }
 
-        private fun loadWallpaper(context: Context, appWidgetId: Int): Bitmap? {
+        private fun setWallpaper(context: Context, views: RemoteViews, appWidgetId: Int) {
             val uriValue = WidgetSettings.preferences(context)
-                .getString("${WidgetSettings.WALLPAPER_URI_PREFIX}$appWidgetId", null) ?: return null
+                .getString("${WidgetSettings.WALLPAPER_URI_PREFIX}$appWidgetId", null) ?: return
             val uri = Uri.parse(uriValue)
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val launcherPackage = context.packageManager
+                .resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo
+                ?.packageName
 
-            return try {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it, null, bounds)
-                }
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                    Log.e(TAG, "Unable to read selected wallpaper dimensions for widget $appWidgetId")
-                    return null
-                }
+            if (launcherPackage == null) {
+                Log.e(TAG, "Unable to find the home-screen app to grant wallpaper access")
+                return
+            }
 
-                val sampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / MAX_WALLPAPER_DIMENSION)
-                    .coerceAtLeast(1)
-                val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                val decoded = context.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it, null, options)
-                } ?: return null
-                val largestDimension = maxOf(decoded.width, decoded.height)
-                if (largestDimension <= MAX_WALLPAPER_DIMENSION) {
-                    decoded
-                } else {
-                    val scale = MAX_WALLPAPER_DIMENSION.toFloat() / largestDimension
-                    Bitmap.createScaledBitmap(
-                        decoded,
-                        (decoded.width * scale).toInt().coerceAtLeast(1),
-                        (decoded.height * scale).toInt().coerceAtLeast(1),
-                        true
-                    )
-                }
-            } catch (exception: IOException) {
-                Log.e(TAG, "Unable to load selected wallpaper for widget $appWidgetId", exception)
-                null
+            try {
+                context.grantUriPermission(
+                    launcherPackage,
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+                views.setImageViewUri(R.id.widget_wallpaper, uri)
             } catch (exception: SecurityException) {
-                Log.e(TAG, "No permission to read selected wallpaper for widget $appWidgetId", exception)
-                null
+                Log.e(TAG, "Unable to grant wallpaper access to $launcherPackage", exception)
             }
         }
 
