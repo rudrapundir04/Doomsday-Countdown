@@ -5,7 +5,12 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Log
 import android.widget.RemoteViews
+import java.io.IOException
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -17,24 +22,63 @@ class DoomsdayWidget : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         appWidgetIds.forEach { appWidgetId ->
+            updateWidget(context, appWidgetManager, appWidgetId)
+        }
+    }
+
+    companion object {
+        private const val MILLIS_PER_SECOND = 1_000L
+        private const val SECONDS_PER_MINUTE = 60L
+        private const val MINUTES_PER_HOUR = 60L
+        private const val HOURS_PER_DAY = 24L
+        private const val DAYS_PER_MONTH = 30L
+        private const val MAX_WALLPAPER_DIMENSION = 400
+        private const val PREFERENCES_NAME = "doomsday_widget_preferences"
+        private const val WALLPAPER_URI_PREFIX = "wallpaper_uri_"
+
+        private val TARGET_TIME_MILLIS: Long = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(2026, Calendar.DECEMBER, 18, 5, 0, 0)
+        }.timeInMillis
+
+        fun updateWidget(context: Context, appWidgetId: Int) {
+            updateWidget(context, AppWidgetManager.getInstance(context), appWidgetId)
+        }
+
+        private fun updateWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int
+        ) {
             val views = RemoteViews(context.packageName, R.layout.widget_doomsday)
             val remainingMillis = TARGET_TIME_MILLIS - System.currentTimeMillis()
 
             if (remainingMillis <= 0L) {
                 views.setTextViewText(R.id.tv_title, "DOOMSDAY IS HERE")
-                views.setTextViewText(R.id.tv_countdown, "00 : 00 : 00 : 00")
+                views.setTextViewText(R.id.tv_countdown, "00 : 00 : 00 : 00 : 00")
             } else {
-                val totalMinutes = remainingMillis / MILLIS_PER_MINUTE
-                val totalDays = totalMinutes / MINUTES_PER_DAY
+                val totalSeconds = remainingMillis / MILLIS_PER_SECOND
+                val totalMinutes = totalSeconds / SECONDS_PER_MINUTE
+                val totalHours = totalMinutes / MINUTES_PER_HOUR
+                val totalDays = totalHours / HOURS_PER_DAY
                 val months = totalDays / DAYS_PER_MONTH
                 val days = totalDays % DAYS_PER_MONTH
-                val hours = (totalMinutes % MINUTES_PER_DAY) / MINUTES_PER_HOUR
+                val hours = totalHours % HOURS_PER_DAY
                 val minutes = totalMinutes % MINUTES_PER_HOUR
+                val seconds = totalSeconds % SECONDS_PER_MINUTE
 
                 views.setTextViewText(R.id.tv_title, "DOOMSDAY IS COMING")
                 views.setTextViewText(
                     R.id.tv_countdown,
-                    String.format(Locale.US, "%02d : %02d : %02d : %02d", months, days, hours, minutes)
+                    String.format(
+                        Locale.US,
+                        "%02d : %02d : %02d : %02d : %02d",
+                        months,
+                        days,
+                        hours,
+                        minutes,
+                        seconds
+                    )
                 )
             }
 
@@ -49,19 +93,66 @@ class DoomsdayWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, refreshPendingIntent)
+
+            val wallpaperIntent = Intent(context, WallpaperPickerActivity::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            }
+            val wallpaperPendingIntent = PendingIntent.getActivity(
+                context,
+                appWidgetId,
+                wallpaperIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.tv_change_wallpaper, wallpaperPendingIntent)
+
+            loadWallpaper(context, appWidgetId)?.let { bitmap ->
+                views.setImageViewBitmap(R.id.widget_wallpaper, bitmap)
+            }
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
-    }
 
-    companion object {
-        private const val MILLIS_PER_MINUTE = 60_000L
-        private const val MINUTES_PER_HOUR = 60L
-        private const val MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR
-        private const val DAYS_PER_MONTH = 30L
+        private fun loadWallpaper(context: Context, appWidgetId: Int): Bitmap? {
+            val uriValue = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+                .getString("$WALLPAPER_URI_PREFIX$appWidgetId", null) ?: return null
+            val uri = Uri.parse(uriValue)
 
-        private val TARGET_TIME_MILLIS: Long = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-            clear()
-            set(2026, Calendar.DECEMBER, 18, 5, 0, 0)
-        }.timeInMillis
+            return try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, bounds)
+                }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    Log.e(TAG, "Unable to read selected wallpaper dimensions for widget $appWidgetId")
+                    return null
+                }
+
+                val sampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / MAX_WALLPAPER_DIMENSION)
+                    .coerceAtLeast(1)
+                val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                val decoded = context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, options)
+                } ?: return null
+                val largestDimension = maxOf(decoded.width, decoded.height)
+                if (largestDimension <= MAX_WALLPAPER_DIMENSION) {
+                    decoded
+                } else {
+                    val scale = MAX_WALLPAPER_DIMENSION.toFloat() / largestDimension
+                    Bitmap.createScaledBitmap(
+                        decoded,
+                        (decoded.width * scale).toInt().coerceAtLeast(1),
+                        (decoded.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                }
+            } catch (exception: IOException) {
+                Log.e(TAG, "Unable to load selected wallpaper for widget $appWidgetId", exception)
+                null
+            } catch (exception: SecurityException) {
+                Log.e(TAG, "No permission to read selected wallpaper for widget $appWidgetId", exception)
+                null
+            }
+        }
+
+        private const val TAG = "DoomsdayWidget"
     }
 }
