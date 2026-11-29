@@ -60,6 +60,7 @@ class DoomsdayWidget : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_doomsday)
+            views.setImageViewResource(R.id.widget_wallpaper, R.drawable.doomsday_wallpaper)
             setCountdownText(views)
             views.setTextViewText(
                 R.id.tv_live_timer,
