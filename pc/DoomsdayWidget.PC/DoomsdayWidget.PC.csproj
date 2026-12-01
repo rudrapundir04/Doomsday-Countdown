@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>New-DoomsdayWidget-PC</AssemblyName>
+    <RootNamespace>DoomsdayWidget.PC</RootNamespace>
+    <Version>1.0.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="../../app/src/main/res/drawable-nodpi/doomsday_wallpaper.png"
+              Link="doomsday_wallpaper.png"
+              LogicalName="doomsday_wallpaper.png" />
+  </ItemGroup>
+</Project>

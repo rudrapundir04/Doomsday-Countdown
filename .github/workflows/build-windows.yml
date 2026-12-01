@@ -1,0 +1,50 @@
+name: Build Windows desktop widget
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'pc/**'
+      - 'app/src/main/res/drawable-nodpi/doomsday_wallpaper.png'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish self-contained Windows app
+        run: >-
+          dotnet publish pc/DoomsdayWidget.PC/DoomsdayWidget.PC.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          --output publish
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableWindowsTargeting=true
+
+      - name: Package portable app
+        shell: pwsh
+        run: |
+          @"
+          New-DoomsdayWidget-PC.exe is a portable Windows app. Run it directly.
+          Drag the widget to move it. Right-click for wallpaper options and exit.
+          Click the countdown to turn per-second updates on or off.
+          "@ | Set-Content publish/README.txt
+          Compress-Archive -Path publish/* -DestinationPath New-DoomsdayWidget-PC.zip -Force
+
+      - name: Upload Windows app
+        uses: actions/upload-artifact@v4
+        with:
+          name: New-DoomsdayWidget-PC
+          path: New-DoomsdayWidget-PC.zip
