@@ -1,8 +1,5 @@
-using Microsoft.Win32;
-using System.IO;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace DoomsdayWidget.PC;
@@ -11,30 +8,27 @@ public partial class MainWindow : Window
 {
     private static readonly DateTimeOffset TargetTime =
         new(2026, 12, 18, 5, 0, 0, TimeSpan.Zero);
-    private static readonly string WallpaperDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "DoomsdayWidget");
-    private static readonly string CustomWallpaperPath = Path.Combine(
-        WallpaperDirectory,
-        "wallpaper");
 
     private readonly DispatcherTimer _timer;
-    private bool _liveTimerEnabled;
+    private bool _maintainingAspectRatio;
 
     public MainWindow()
     {
         InitializeComponent();
-        LoadWallpaper();
+        using var wallpaperStream = typeof(MainWindow).Assembly
+            .GetManifestResourceStream("doomsday_wallpaper.png")
+            ?? throw new InvalidOperationException("The bundled wallpaper resource is missing.");
+        var wallpaper = new System.Windows.Media.Imaging.BitmapImage();
+        wallpaper.BeginInit();
+        wallpaper.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+        wallpaper.StreamSource = wallpaperStream;
+        wallpaper.EndInit();
+        wallpaper.Freeze();
+        WallpaperImage.Source = wallpaper;
         UpdateCountdown();
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _timer.Tick += (_, _) =>
-        {
-            if (_liveTimerEnabled || DateTime.Now.Second == 0)
-            {
-                UpdateCountdown();
-            }
-        };
+        _timer.Tick += (_, _) => UpdateCountdown();
         _timer.Start();
     }
 
@@ -71,31 +65,6 @@ public partial class MainWindow : Window
         SecondsText.Text = seconds.ToString("D2");
     }
 
-    private void CountdownPanel_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-    }
-
-    private void CountdownPanel_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        var prompt = _liveTimerEnabled
-            ? "The live timer is running. Turn it off?"
-            : "Turn the live timer on? The countdown will update every second.";
-        var result = MessageBox.Show(
-            this,
-            prompt,
-            "Live timer",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-
-        if (result == MessageBoxResult.Yes)
-        {
-            _liveTimerEnabled = !_liveTimerEnabled;
-            UpdateCountdown();
-        }
-    }
-
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton == MouseButton.Left && e.ButtonState == MouseButtonState.Pressed)
@@ -104,60 +73,33 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ChangeWallpaper_Click(object sender, RoutedEventArgs e)
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var dialog = new OpenFileDialog
-        {
-            Title = "Choose a widget wallpaper",
-            Filter = "Image files|*.png;*.jpg;*.jpeg;*.bmp;*.webp",
-            CheckFileExists = true
-        };
-        if (dialog.ShowDialog(this) != true)
+        if (_maintainingAspectRatio ||
+            e.PreviousSize.Width <= 0 ||
+            e.PreviousSize.Height <= 0)
         {
             return;
         }
 
+        _maintainingAspectRatio = true;
         try
         {
-            var image = LoadBitmap(new Uri(dialog.FileName, UriKind.Absolute));
-            Directory.CreateDirectory(WallpaperDirectory);
-            var extension = Path.GetExtension(dialog.FileName);
-            File.Copy(dialog.FileName, CustomWallpaperPath + extension, overwrite: true);
-            foreach (var oldWallpaper in Directory.EnumerateFiles(WallpaperDirectory, "wallpaper.*"))
+            var widthChange = Math.Abs(e.NewSize.Width - e.PreviousSize.Width);
+            var heightChange = Math.Abs(e.NewSize.Height - e.PreviousSize.Height);
+            if (e.WidthChanged && (!e.HeightChanged || widthChange >= heightChange))
             {
-                if (!string.Equals(
-                        oldWallpaper,
-                        CustomWallpaperPath + extension,
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    File.Delete(oldWallpaper);
-                }
+                Height = ActualWidth / ASPECT_RATIO;
             }
-            WallpaperImage.Source = image;
+            else if (e.HeightChanged)
+            {
+                Width = ActualHeight * ASPECT_RATIO;
+            }
         }
-        catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or NotSupportedException or FormatException)
+        finally
         {
-            MessageBox.Show(
-                this,
-                $"Couldn't load that wallpaper: {exception.Message}",
-                "Wallpaper error",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            _maintainingAspectRatio = false;
         }
-    }
-
-    private void ResetWallpaper_Click(object sender, RoutedEventArgs e)
-    {
-        var wallpapers = Directory.Exists(WallpaperDirectory)
-            ? Directory.EnumerateFiles(WallpaperDirectory, "wallpaper.*")
-            : Array.Empty<string>();
-        foreach (var wallpaper in wallpapers)
-        {
-            File.Delete(wallpaper);
-        }
-
-        LoadWallpaper();
     }
 
     private void Exit_Click(object sender, RoutedEventArgs e)
@@ -165,25 +107,5 @@ public partial class MainWindow : Window
         Close();
     }
 
-    private void LoadWallpaper()
-    {
-        var customWallpaper = Directory.Exists(WallpaperDirectory)
-            ? Directory.EnumerateFiles(WallpaperDirectory, "wallpaper.*").FirstOrDefault()
-            : null;
-
-        WallpaperImage.Source = customWallpaper is null
-            ? LoadBitmap(new Uri("pack://application:,,,/doomsday_wallpaper.png", UriKind.Absolute))
-            : LoadBitmap(new Uri(customWallpaper, UriKind.Absolute));
-    }
-
-    private static BitmapImage LoadBitmap(Uri uri)
-    {
-        var image = new BitmapImage();
-        image.BeginInit();
-        image.CacheOption = BitmapCacheOption.OnLoad;
-        image.UriSource = uri;
-        image.EndInit();
-        image.Freeze();
-        return image;
-    }
+    private const double ASPECT_RATIO = 3.0;
 }

@@ -38,8 +38,9 @@ jobs:
         run: |
           @"
           New-DoomsdayWidget-PC.exe is a portable Windows app. Run it directly.
-          Drag the widget to move it. Right-click for wallpaper options and exit.
-          Click the countdown to turn per-second updates on or off.
+          Drag the widget to move it. The bundled wallpaper is fixed.
+          The countdown always updates every second and keeps a 3:1 ratio.
+          Right-click and choose Exit to close the widget.
           "@ | Set-Content publish/README.txt
           Compress-Archive -Path publish/* -DestinationPath New-DoomsdayWidget-PC.zip -Force
 
