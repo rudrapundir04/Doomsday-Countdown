@@ -2,7 +2,7 @@
 
 Android home screen countdown widget.
 
-The widget displays months, days, hours, minutes, and seconds. Tap **CHANGE
+The widget displays months, days, hours, minutes, and seconds. Tap the
 wallpaper area of the widget to choose an image from your phone. The original
 image is displayed without downscaling; a small translucent panel sits behind
 the countdown numbers for readability. The default wallpaper is the image in
@@ -21,7 +21,5 @@ is also included when downloading this repository as a ZIP file.
 The portable Windows desktop widget uses the same HD wallpaper and countdown.
 Drag it to move it, click the countdown to turn per-second updates on or off,
 and right-click for wallpaper options or to exit. It is built as a self-contained
-Windows x64 app, so a separate .NET installation is not needed. Download
-`New-DoomsdayWidget-PC.zip` from the latest successful
-`Build Windows desktop widget` run in the repository's Actions tab, extract it,
-and run `New-DoomsdayWidget-PC.exe`.
+Windows x64 app, so a separate .NET installation is not needed. Download [New-DoomsdayWidget-PC.zip](./New-DoomsdayWidget-PC.zip) from this
+repository, extract it, and run `New-DoomsdayWidget-PC.exe`.
