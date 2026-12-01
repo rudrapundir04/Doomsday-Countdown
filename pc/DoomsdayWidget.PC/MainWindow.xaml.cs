@@ -15,16 +15,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        using var wallpaperStream = typeof(MainWindow).Assembly
-            .GetManifestResourceStream("doomsday_wallpaper.png")
-            ?? throw new InvalidOperationException("The bundled wallpaper resource is missing.");
-        var wallpaper = new System.Windows.Media.Imaging.BitmapImage();
-        wallpaper.BeginInit();
-        wallpaper.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-        wallpaper.StreamSource = wallpaperStream;
-        wallpaper.EndInit();
-        wallpaper.Freeze();
-        WallpaperImage.Source = wallpaper;
+        WallpaperImage.Source = LoadBitmap(
+            new Uri("pack://application:,,,/doomsday_wallpaper.png", UriKind.Absolute));
         UpdateCountdown();
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -105,6 +97,17 @@ public partial class MainWindow : Window
     private void Exit_Click(object sender, RoutedEventArgs e)
     {
         Close();
+    }
+
+    private static System.Windows.Media.Imaging.BitmapImage LoadBitmap(Uri uri)
+    {
+        var image = new System.Windows.Media.Imaging.BitmapImage();
+        image.BeginInit();
+        image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+        image.UriSource = uri;
+        image.EndInit();
+        image.Freeze();
+        return image;
     }
 
     private const double ASPECT_RATIO = 3.0;
