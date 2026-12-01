@@ -21,6 +21,7 @@ is also included when downloading this repository as a ZIP file.
 The portable Windows desktop widget uses the same HD wallpaper and countdown.
 The countdown stays outside its background panel, updates every second, and the
 window keeps a 3:1 ratio. The wallpaper and timer have no customization
-controls. Drag the widget to move it. It is built as a self-contained Windows
-x64 app, so a separate .NET installation is not needed. Download [New-DoomsdayWidget-PC.zip](./New-DoomsdayWidget-PC.zip) from this
-repository, extract it, and run `New-DoomsdayWidget-PC.exe`.
+controls. Drag the widget to move it; it does not appear in the taskbar.
+Download and run the standalone [New-DoomsdayWidget-PC.exe](https://github.com/rudrapundir04/Doomsday-Countdown/releases/latest/download/New-DoomsdayWidget-PC.exe).
+It is a self-contained Windows x64 app and does not need a separate .NET
+installation.

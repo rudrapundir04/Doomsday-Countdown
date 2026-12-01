@@ -33,19 +33,8 @@ jobs:
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableWindowsTargeting=true
 
-      - name: Package portable app
-        shell: pwsh
-        run: |
-          @"
-          New-DoomsdayWidget-PC.exe is a portable Windows app. Run it directly.
-          Drag the widget to move it. The bundled wallpaper is fixed.
-          The countdown always updates every second and keeps a 3:1 ratio.
-          Right-click and choose Exit to close the widget.
-          "@ | Set-Content publish/README.txt
-          Compress-Archive -Path publish/* -DestinationPath New-DoomsdayWidget-PC.zip -Force
-
-      - name: Upload Windows app
+      - name: Upload Windows executable
         uses: actions/upload-artifact@v4
         with:
-          name: New-DoomsdayWidget-PC
-          path: New-DoomsdayWidget-PC.zip
+          name: New-DoomsdayWidget-PC.exe
+          path: publish/New-DoomsdayWidget-PC.exe
