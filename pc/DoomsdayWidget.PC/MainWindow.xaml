@@ -20,7 +20,8 @@
         </ContextMenu>
     </Window.ContextMenu>
 
-    <Border CornerRadius="18"
+    <Border x:Name="WindowBorder"
+            CornerRadius="18"
             BorderBrush="#80FFFFFF"
             BorderThickness="1"
             ClipToBounds="True">

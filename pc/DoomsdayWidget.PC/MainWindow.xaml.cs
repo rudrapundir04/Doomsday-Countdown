@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using System.IO;
+using System.Windows.Interop;
 
 namespace DoomsdayWidget.PC;
 
@@ -11,10 +13,14 @@ public partial class MainWindow : Window
 
     private readonly DispatcherTimer _timer;
     private bool _maintainingAspectRatio;
+    private readonly bool _liveWallpaperMode;
 
     public MainWindow()
     {
         InitializeComponent();
+        var executablePath = Environment.ProcessPath ?? AppContext.BaseDirectory;
+        _liveWallpaperMode = Path.GetFileNameWithoutExtension(executablePath)
+            .Contains("LiveWallpaper", StringComparison.OrdinalIgnoreCase);
         WallpaperImage.Source = LoadBitmap(
             new Uri("pack://application:,,,/doomsday_wallpaper.png", UriKind.Absolute));
         UpdateCountdown();
@@ -22,6 +28,16 @@ public partial class MainWindow : Window
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += (_, _) => UpdateCountdown();
         _timer.Start();
+
+        if (_liveWallpaperMode)
+        {
+            Loaded += AttachAsDesktopWallpaper;
+            ResizeMode = ResizeMode.NoResize;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            ContextMenu = null;
+            WindowBorder.CornerRadius = new CornerRadius(0);
+            WindowBorder.BorderThickness = new Thickness(0);
+        }
     }
 
     private void UpdateCountdown()
@@ -59,7 +75,9 @@ public partial class MainWindow : Window
 
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Left && e.ButtonState == MouseButtonState.Pressed)
+        if (!_liveWallpaperMode &&
+            e.ChangedButton == MouseButton.Left &&
+            e.ButtonState == MouseButtonState.Pressed)
         {
             DragMove();
         }
@@ -77,21 +95,45 @@ public partial class MainWindow : Window
         _maintainingAspectRatio = true;
         try
         {
+            var aspectRatio = _liveWallpaperMode
+                ? LIVE_WALLPAPER_ASPECT_RATIO
+                : ASPECT_RATIO;
             var widthChange = Math.Abs(e.NewSize.Width - e.PreviousSize.Width);
             var heightChange = Math.Abs(e.NewSize.Height - e.PreviousSize.Height);
             if (e.WidthChanged && (!e.HeightChanged || widthChange >= heightChange))
             {
-                Height = ActualWidth / ASPECT_RATIO;
+                Height = ActualWidth / aspectRatio;
             }
             else if (e.HeightChanged)
             {
-                Width = ActualHeight * ASPECT_RATIO;
+                Width = ActualHeight * aspectRatio;
             }
         }
         finally
         {
             _maintainingAspectRatio = false;
         }
+    }
+
+    private void AttachAsDesktopWallpaper(object? sender, RoutedEventArgs e)
+    {
+        var screenWidth = SystemParameters.PrimaryScreenWidth;
+        var screenHeight = SystemParameters.PrimaryScreenHeight;
+        Height = Math.Min(screenHeight, screenWidth / LIVE_WALLPAPER_ASPECT_RATIO);
+        Width = Height * LIVE_WALLPAPER_ASPECT_RATIO;
+        Left = (screenWidth - Width) / 2;
+        Top = (screenHeight - Height) / 2;
+
+        var windowHandle = new WindowInteropHelper(this).Handle;
+        var source = HwndSource.FromHwnd(windowHandle)
+            ?? throw new InvalidOperationException("The live wallpaper window is not available.");
+        var scale = source.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+        DesktopWallpaperHost.AttachBehindIcons(
+            windowHandle,
+            (int)Math.Round(Left * scale),
+            (int)Math.Round(Top * scale),
+            (int)Math.Round(Width * scale),
+            (int)Math.Round(Height * scale));
     }
 
     private void Exit_Click(object sender, RoutedEventArgs e)
@@ -111,4 +153,5 @@ public partial class MainWindow : Window
     }
 
     private const double ASPECT_RATIO = 3.0;
+    private const double LIVE_WALLPAPER_ASPECT_RATIO = 16.0 / 9.0;
 }

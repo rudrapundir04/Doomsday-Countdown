@@ -33,8 +33,14 @@ jobs:
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableWindowsTargeting=true
 
+      - name: Create live wallpaper executable
+        shell: pwsh
+        run: Copy-Item publish/New-DoomsdayWidget-PC.exe publish/New-DoomsdayLiveWallpaper-PC.exe
+
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4
         with:
-          name: New-DoomsdayWidget-PC.exe
-          path: publish/New-DoomsdayWidget-PC.exe
+          name: New-DoomsdayWidget-PC
+          path: |
+            publish/New-DoomsdayWidget-PC.exe
+            publish/New-DoomsdayLiveWallpaper-PC.exe
